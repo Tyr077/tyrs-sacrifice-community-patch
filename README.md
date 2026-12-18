@@ -41,10 +41,16 @@ ever runs "Verify integrity of game files", run the patcher again and click
 - **Widescreen resolutions in the game's options.** The options list
   widescreen sizes too, including your monitor's own.
   [Details](docs/options-resolutions.md)
+- **Menus at the game's resolution.** The main menu opens at the resolution
+  you play at, so loading a game no longer switches the screen.
+  [Details](docs/menu-resolution.md)
+- **32-bit colour.** 32-bit screen modes work instead of falling back to
+  16-bit. [Details](docs/32bit-colour.md)
 - **Skip the driver prompt.** The game starts without asking for a Direct3D
   driver each time. [Details](docs/skip-driver-prompt.md)
-- **Resolution.** Sets the game's resolution from the patcher, your desktop
-  size by default. [Details](docs/resolution.md)
+- **Resolution and UI scale.** Sets the game's resolution from the patcher,
+  your desktop size by default, with an optional 150% or 200% UI scale for
+  bigger menus, HUD and text. [Details](docs/resolution.md)
 
 ## Build from source
 

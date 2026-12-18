@@ -19,6 +19,7 @@ namespace SacrificePatcher
         public const string SettingsPath = @"Software\Tyr\Sacrifice Community Patch";
         public const string InputSwitch = "InputFix";
         public const string OptionsSwitch = "OptionsWidescreen";
+        public const string MenuSwitch = "MenuResolution";
 
         public static byte[] Embedded()
         {

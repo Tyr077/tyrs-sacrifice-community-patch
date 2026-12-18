@@ -6,8 +6,8 @@
    call on to Windows' own dinput.dll, except the device list: that comes from
    DirectInput 8 instead, limited to mice, keyboards and game controllers.
 
-   It also lets the game's options list widescreen resolutions (see patchOptionsModes).
-   Each part can be switched off by the patcher. */
+   It also lets the game's options list widescreen resolutions (patchOptionsModes) and shows the
+   menus at the game's resolution (patchMenuMode). Each part can be switched off by the patcher. */
 #define DIRECTINPUT_VERSION 0x0800
 #define CINTERFACE
 #include <windows.h>
@@ -117,6 +117,7 @@ static void patchSlot(void *obj, BOOL wide) {
         VirtualProtect(&vt[4], sizeof(void*), old, &old);
     }
 }
+
 /* Switches set by the patcher under HKCU\Software\Tyr\Sacrifice Community Patch; a missing value means on. */
 static BOOL setting(const char *name) {
     DWORD v = 1, size = sizeof v;
@@ -125,23 +126,134 @@ static BOOL setting(const char *name) {
     return v != 0;
 }
 
+/* True if the main module is Sacrifice.exe at 0x400000 and the bytes at `site` are exactly `expect`. */
+static BOOL exeMatches(const BYTE *site, const BYTE *expect, size_t len) {
+    MEMORY_BASIC_INFORMATION mbi; char exe[MAX_PATH]; size_t n;
+    if ((ULONG_PTR)GetModuleHandleA(NULL) != 0x00400000) return FALSE;
+    n = GetModuleFileNameA(NULL, exe, MAX_PATH);
+    if (n < 13 || lstrcmpiA(exe + n - 13, "Sacrifice.exe") != 0) return FALSE;
+    if (!VirtualQuery(site, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) return FALSE;
+    if ((const BYTE*)mbi.BaseAddress + mbi.RegionSize < site + len) return FALSE;
+    return memcmp(site, expect, len) == 0;
+}
+
+/* Copy `repl` over `site` if exeMatches. */
+static BOOL patchExe(BYTE *site, const BYTE *expect, const BYTE *repl, size_t len) {
+    DWORD old;
+    if (!exeMatches(site, expect, len)) return FALSE;
+    if (!VirtualProtect(site, len, PAGE_EXECUTE_READWRITE, &old)) return FALSE;
+    memcpy(site, repl, len);
+    VirtualProtect(site, len, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, len);
+    return TRUE;
+}
+
 /* Widescreen resolutions in the game's options: the list skips modes wider than 1.4:1. Sacrifice.exe is
    decrypted in memory by the time it calls DirectInputCreate, so the check is removed there, and only if
    every byte around it is exactly as expected. */
 static void patchOptionsModes(void) {
     static const BYTE expect[] = { 0xDC,0x15,0xF8,0xF7,0x4B,0x00, 0xDF,0xE0, 0xF6,0xC4,0x01, 0x74,0x5F,
                                    0xDC,0x1D,0xF0,0xF7,0x4B,0x00, 0xDF,0xE0, 0xF6,0xC4,0x41, 0x75,0x54 };
-    BYTE *site = (BYTE*)0x0040D7E3;
-    MEMORY_BASIC_INFORMATION mbi; char exe[MAX_PATH]; DWORD old; size_t n;
-    if ((ULONG_PTR)GetModuleHandleA(NULL) != 0x00400000) return;
+    BYTE repl[sizeof expect];
+    memcpy(repl, expect, sizeof expect);
+    repl[11] = 0x90; repl[12] = 0x90;   /* drop the upper limit (je skip) */
+    patchExe((BYTE*)0x0040D7E3, expect, repl, sizeof expect);
+}
+
+/* Menus at the game's resolution. At start the game opens the screen at 640x480, 16 bits, and the front end
+   (0x40FD4C) asks for 640x480, 16 bits again, so loading a game switches to the saved resolution. Here the
+   front end asks for the saved mode (0x4DC1BC width, 0x4DC1C0 height, 0x4DC1C8 bits) instead, through the
+   game's own mode-change function (0x40B1D0), so the switch happens once, before the main menu. With no saved
+   mode it asks for 640x480, 16 bits as before. */
+__declspec(naked) static void menuModeStub(void) {
+    __asm {
+        push 0
+        push 0xFFFFFFFF
+        mov eax, dword ptr ds:[0x4DC1BC]
+        test eax, eax
+        jz original
+        mov eax, dword ptr ds:[0x4DC1C0]
+        test eax, eax
+        jz original
+        push dword ptr ds:[0x4DC1C8]
+        push 1
+        push dword ptr ds:[0x4DC1C0]
+        push dword ptr ds:[0x4DC1BC]
+        jmp call_it
+    original:
+        push 16
+        push 1
+        push 480
+        push 640
+    call_it:
+        mov eax, 0x0040B1D0
+        call eax
+        push 0x0040FD63
+        ret
+    }
+}
+
+static void patchMenuMode(void) {
+    static const BYTE expect[] = { 0x6A,0x00, 0x6A,0xFF, 0x6A,0x10, 0x6A,0x01, 0x68,0xE0,0x01,0x00,0x00, 0x68,0x80,0x02,0x00,0x00, 0xE8,0x6D,0xB4,0xFF,0xFF };
+    BYTE repl[sizeof expect];
+    BYTE *site = (BYTE*)0x0040FD4C;
+    LONG rel = (LONG)((BYTE*)menuModeStub - (site + 5));
+    memset(repl, 0x90, sizeof repl);
+    repl[0] = 0xE9; memcpy(repl + 1, &rel, 4);
+    patchExe(site, expect, repl, sizeof expect);
+}
+
+/* The game opens the screen before it calls DirectInputCreate, so the screen-mode patches must go in
+   earlier. When this DLL loads, the game's calls into share.dll's settings readers (SRegRead,
+   SRegReadDword) are routed through the wrappers below. The game reads its settings after its code is
+   decrypted and before it opens the screen; the first such read applies the patches once, and every
+   call is passed on unchanged. */
+typedef int (__stdcall *PFN_SRegRead)(const char*, const char*, void*, unsigned long*, unsigned long*);
+typedef int (__stdcall *PFN_SRegReadDword)(const char*, const char*, int);
+static PFN_SRegRead g_sregRead;
+static PFN_SRegReadDword g_sregReadDword;
+static LONG g_early;
+
+static void earlyPatches(void) {
+    if (InterlockedExchange(&g_early, 1)) return;
+    if (setting("OptionsWidescreen")) patchOptionsModes();
+    if (setting("MenuResolution")) patchMenuMode();
+}
+static int __stdcall hookSRegRead(const char *a, const char *b, void *c, unsigned long *d, unsigned long *e) {
+    earlyPatches(); return g_sregRead(a, b, c, d, e);
+}
+static int __stdcall hookSRegReadDword(const char *a, const char *b, int c) {
+    earlyPatches(); return g_sregReadDword(a, b, c);
+}
+
+/* Point the exe's import entries for share.dll's settings readers at the wrappers. */
+static void hookSettingsReads(void) {
+    BYTE *base = (BYTE*)GetModuleHandleA(NULL);
+    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER*)base;
+    IMAGE_NT_HEADERS32 *nt; IMAGE_IMPORT_DESCRIPTOR *imp; HMODULE share;
+    char exe[MAX_PATH]; size_t n;
+    if ((ULONG_PTR)base != 0x00400000 || dos->e_magic != IMAGE_DOS_SIGNATURE) return;
     n = GetModuleFileNameA(NULL, exe, MAX_PATH);
     if (n < 13 || lstrcmpiA(exe + n - 13, "Sacrifice.exe") != 0) return;
-    if (!VirtualQuery(site, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) return;
-    if (memcmp(site, expect, sizeof expect) != 0) return;
-    if (VirtualProtect(site + 11, 2, PAGE_EXECUTE_READWRITE, &old)) {
-        site[11] = 0x90; site[12] = 0x90;
-        VirtualProtect(site + 11, 2, old, &old);
-        FlushInstructionCache(GetCurrentProcess(), site + 11, 2);
+    nt = (IMAGE_NT_HEADERS32*)(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE || !nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress) return;
+    share = GetModuleHandleA("share.dll");
+    if (!share) return;
+    g_sregRead = (PFN_SRegRead)GetProcAddress(share, "?SRegRead@@YGHPBD0PAXPAK2@Z");
+    g_sregReadDword = (PFN_SRegReadDword)GetProcAddress(share, "?SRegReadDword@@YGHPBD0H@Z");
+    if (!g_sregRead || !g_sregReadDword) return;
+    for (imp = (IMAGE_IMPORT_DESCRIPTOR*)(base + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress); imp->Name; imp++) {
+        IMAGE_THUNK_DATA32 *iat;
+        if (lstrcmpiA((char*)(base + imp->Name), "share.dll") != 0) continue;
+        for (iat = (IMAGE_THUNK_DATA32*)(base + imp->FirstThunk); iat->u1.Function; iat++) {
+            void *target = NULL; DWORD old;
+            if (iat->u1.Function == (DWORD)(ULONG_PTR)g_sregRead) target = (void*)hookSRegRead;
+            else if (iat->u1.Function == (DWORD)(ULONG_PTR)g_sregReadDword) target = (void*)hookSRegReadDword;
+            if (target && VirtualProtect(&iat->u1.Function, 4, PAGE_READWRITE, &old)) {
+                iat->u1.Function = (DWORD)(ULONG_PTR)target;
+                VirtualProtect(&iat->u1.Function, 4, old, &old);
+            }
+        }
     }
 }
 
@@ -149,7 +261,7 @@ static void patchAll(HINSTANCE inst) {
     static const GUID *ids[6] = { &IID_DI_A, &IID_DI2_A, &IID_DI7_A, &IID_DI_W, &IID_DI2_W, &IID_DI7_W };
     int i; void *o;
     if (InterlockedExchange(&g_patched, 1)) return;
-    if (setting("OptionsWidescreen")) patchOptionsModes();
+    earlyPatches();   /* in case the settings wrappers were not installed */
     if (!setting("InputFix")) return;
     for (i = 0; i < 6; i++) {
         o = NULL;
@@ -177,6 +289,6 @@ HRESULT WINAPI DllRegisterServer(void) { load(); return g_register ? ((HRESULT (
 HRESULT WINAPI DllUnregisterServer(void) { load(); return g_unregister ? ((HRESULT (WINAPI*)(void))g_unregister)() : E_FAIL; }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
-    if (reason == DLL_PROCESS_ATTACH) { g_self = h; DisableThreadLibraryCalls(h); }
+    if (reason == DLL_PROCESS_ATTACH) { g_self = h; DisableThreadLibraryCalls(h); hookSettingsReads(); }
     return TRUE;
 }

@@ -1,0 +1,26 @@
+{
+  "id": "32bit-colour",
+  "name": "32-bit colour",
+  "version": "1.0.0",
+  "description": "32-bit screen modes work instead of falling back to 16-bit, so loading a game no longer changes the screen mode again.",
+  "file": "3d_d3d.dll",
+  "game_build": "Sacrifice build 0678 (Steam)",
+  "sha256_original": "223e7d79126c7ec6d7dc11ecad7c3357aefbd151b8e7a34b898e37a848b5dc7e",
+  "sha256_patched": "adde4e74c945a46358d6ce82741b70077cb873644900cae16b471c9d06fc05e4",
+  "edits": [
+    {
+      "va": "0x180026D2",
+      "offset": 9938,
+      "expect": "83f8180f84d1000000",
+      "replace": "83f8180f8df9010000",
+      "note": "32-bit colour: use the 24-bit depth buffer path"
+    },
+    {
+      "va": "0x180028D4",
+      "offset": 10452,
+      "expect": "90909090909090909090",
+      "replace": "b818000000e9cefeffff",
+      "note": "new code: depth 24, continue on the 24-bit path"
+    }
+  ]
+}

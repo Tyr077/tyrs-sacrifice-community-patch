@@ -10,12 +10,25 @@ namespace SacrificePatcher
     {
         public bool InputFix = true;
         public bool OptionsWidescreen = true;
+        public bool MenuResolution = true;
+        public bool Colour32 = true;
         public bool Widescreen = true;
         public bool SkipPrompt = true;
-        // null: leave the game's resolution alone.
+        // null: leave the game's resolution and UI scale alone.
         public Tuple<int, int> Resolution;
+        // With Resolution: the game runs at Resolution divided by this (percent); 100 = no scaling.
+        public int UiScale = 100;
 
-        public bool Wants(PatchDoc p) => p.id == "widescreen-culling" ? Widescreen : p.id == "skip-driver-prompt" ? SkipPrompt : false;
+        public bool Wants(PatchDoc p)
+        {
+            switch (p.id)
+            {
+                case "widescreen-culling": return Widescreen;
+                case "skip-driver-prompt": return SkipPrompt;
+                case "32bit-colour": return Colour32;
+                default: return false;
+            }
+        }
     }
 
     /// <summary>The steps shared by the window and the command line.</summary>
@@ -32,12 +45,14 @@ namespace SacrificePatcher
             var ist = InputFix.GetState(gameDir);
             lines.Add("Startup crash fix (dinput.dll): " + InputFix.Describe(ist, InputFix.InputSwitch));
             lines.Add("Widescreen resolutions in the game's options (dinput.dll): " + InputFix.Describe(ist, InputFix.OptionsSwitch));
+            lines.Add("Menus at the game's resolution (dinput.dll): " + InputFix.Describe(ist, InputFix.MenuSwitch));
             var patches = RendererPatches;
             var bytes = File.ReadAllBytes(Path.Combine(gameDir, RendererFile));
             lines.Add(RendererFile + " SHA256: " + PatchEngine.Sha256(bytes));
             lines.Add(RendererFile + ": " + (PatchEngine.IsSupportedBuild(bytes, patches) ? "supported" : "UNKNOWN - not the version these patches were made for"));
             foreach (var p in patches) lines.Add(p.DisplayName + ": " + PatchEngine.GetState(bytes, p));
             lines.Add("Game resolution: " + Resolution.Format(Resolution.Current()));
+            lines.Add("UI scale: " + (UiScale.Available(gameDir) ? UiScale.Current(gameDir) + "%" : "not available (needs DDrawCompat)"));
             return string.Join(Environment.NewLine, lines);
         }
 
@@ -54,18 +69,22 @@ namespace SacrificePatcher
                 throw new InvalidOperationException(RendererFile + " is not the version these patches were made for. Nothing was changed.");
             if (sel.Resolution != null && (sel.Resolution.Item1 < 640 || sel.Resolution.Item2 < 480 || sel.Resolution.Item1 > 16384 || sel.Resolution.Item2 > 16384))
                 throw new ArgumentException("Resolution out of range. Nothing was changed.");
+            if (!UiScale.Choices.Contains(sel.UiScale))
+                throw new ArgumentException("UI scale must be one of " + string.Join(", ", UiScale.Choices) + ". Nothing was changed.");
             var dllState = InputFix.GetState(gameDir);
 
             var done = new List<string>();
-            bool wantDll = sel.InputFix || sel.OptionsWidescreen;
+            bool wantDll = sel.InputFix || sel.OptionsWidescreen || sel.MenuResolution;
             if (wantDll && dllState == InputFixState.OtherDll) done.Add("dinput.dll fixes skipped: another dinput.dll is in the game folder");
             else if (wantDll)
             {
                 InputFix.SetSwitch(InputFix.InputSwitch, sel.InputFix);
                 InputFix.SetSwitch(InputFix.OptionsSwitch, sel.OptionsWidescreen);
+                InputFix.SetSwitch(InputFix.MenuSwitch, sel.MenuResolution);
                 InputFix.Install(gameDir);
                 done.Add("startup crash fix " + (sel.InputFix ? "installed" : "off"));
                 done.Add("widescreen resolutions in options " + (sel.OptionsWidescreen ? "installed" : "off"));
+                done.Add("menus at the game's resolution " + (sel.MenuResolution ? "installed" : "off"));
             }
             else { InputFix.Remove(gameDir); done.Add("dinput.dll removed"); }
 
@@ -83,8 +102,16 @@ namespace SacrificePatcher
 
             if (sel.Resolution != null)
             {
+                int scale = sel.UiScale;
+                if (scale != 100 && !UiScale.Available(gameDir)) { done.Add("UI scale skipped: needs DDrawCompat (ddraw.dll), which the Steam version includes"); scale = 100; }
+                var size = scale == 100 ? sel.Resolution : UiScale.GameSize(sel.Resolution, scale);
                 if (!Resolution.HasSavedSettings) done.Add("resolution not set: start Sacrifice once, quit, then apply again");
-                else { Resolution.Set(sel.Resolution.Item1, sel.Resolution.Item2); done.Add("resolution set to " + Resolution.Format(sel.Resolution)); }
+                else
+                {
+                    if (UiScale.Available(gameDir)) UiScale.Set(gameDir, scale, size);
+                    Resolution.Set(size.Item1, size.Item2);
+                    done.Add("resolution set to " + Resolution.Format(size) + (scale != 100 ? " (UI scale " + scale + "% of " + Resolution.Format(sel.Resolution) + ")" : ""));
+                }
             }
             return "Done: " + string.Join(", ", done) + ".";
         }
@@ -101,6 +128,7 @@ namespace SacrificePatcher
             InputFix.Remove(gameDir);
             var result = PatchEngine.WithEdits(file, patches, apply: false);
             if (!result.SequenceEqual(file)) PatchEngine.WriteAtomically(path, result);
+            UiScale.Remove(gameDir);
             var orig = Resolution.Original();
             Resolution.Restore();
             return "Reverted: " + (ist == InputFixState.OtherDll ? "dinput.dll from elsewhere left alone, " : "dinput.dll removed, ") + RendererFile + " restored"

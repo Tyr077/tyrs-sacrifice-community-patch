@@ -14,6 +14,10 @@ namespace SacrificePatcher
         readonly Label inputState = State();
         readonly CheckBox optionsBox = new CheckBox { Text = "Widescreen resolutions in the game's options", AutoSize = true, Checked = true };
         readonly Label optionsState = State();
+        readonly CheckBox menuBox = new CheckBox { Text = "Menus at the game's resolution", AutoSize = true, Checked = true };
+        readonly Label menuState = State();
+        readonly CheckBox colourBox = new CheckBox { Text = "32-bit colour", AutoSize = true, Checked = true };
+        readonly Label colourState = State();
         readonly CheckBox wideBox = new CheckBox { Text = "Widescreen culling fix", AutoSize = true, Checked = true };
         readonly Label wideState = State();
         readonly CheckBox promptBox = new CheckBox { Text = "Skip the driver prompt", AutoSize = true, Checked = true };
@@ -22,6 +26,8 @@ namespace SacrificePatcher
         readonly NumericUpDown widthBox = new NumericUpDown { Minimum = 640, Maximum = 16384, Width = 70 };
         readonly NumericUpDown heightBox = new NumericUpDown { Minimum = 480, Maximum = 16384, Width = 70 };
         readonly Label resState = State();
+        readonly ComboBox scaleBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 70 };
+        readonly Label scaleLabel = new Label { Text = "UI scale", AutoSize = true, Margin = new Padding(12, 6, 3, 0) };
         readonly Button applyBtn = new Button { Text = "Apply selection", AutoSize = true };
         readonly Button revertBtn = new Button { Text = "Revert to original", AutoSize = true };
         readonly Label status = new Label { AutoSize = true, MaximumSize = new Size(520, 0) };
@@ -50,12 +56,16 @@ namespace SacrificePatcher
             layout.Controls.Add(Hint("Stops the crash a few seconds after starting the game on PCs with certain input devices."));
             layout.Controls.Add(Row(optionsBox, optionsState));
             layout.Controls.Add(Hint("The game's options list widescreen resolutions too, not only 4:3 and 5:4."));
+            layout.Controls.Add(Row(menuBox, menuState));
+            layout.Controls.Add(Hint("The main menu opens at your resolution, so loading a game no longer switches the screen."));
+            layout.Controls.Add(Row(colourBox, colourState));
+            layout.Controls.Add(Hint("32-bit screen modes work instead of falling back to 16-bit."));
             layout.Controls.Add(Row(wideBox, wideState));
             layout.Controls.Add(Hint("Units and scenery no longer disappear while still on screen at widescreen resolutions."));
             layout.Controls.Add(Row(promptBox, promptState));
             layout.Controls.Add(Hint("The game starts without asking for a Direct3D driver each time. Untick to get the prompt back."));
-            layout.Controls.Add(Row(resBox, widthBox, new Label { Text = "x", AutoSize = true, Margin = new Padding(0, 6, 0, 0) }, heightBox, resState));
-            layout.Controls.Add(Hint("Starts at your desktop size."));
+            layout.Controls.Add(Row(resBox, widthBox, new Label { Text = "x", AutoSize = true, Margin = new Padding(0, 6, 0, 0) }, heightBox, scaleLabel, scaleBox, resState));
+            layout.Controls.Add(Hint("Starts at your desktop size. UI scale makes the menus, HUD and text bigger: the game runs at a lower resolution, stretched to the screen, with the 3D still drawn at full resolution."));
             layout.Controls.Add(Spacer());
             layout.Controls.Add(Row(applyBtn, revertBtn));
             layout.Controls.Add(status);
@@ -66,11 +76,19 @@ namespace SacrificePatcher
             {
                 InputFix = inputBox.Checked,
                 OptionsWidescreen = optionsBox.Checked,
+                MenuResolution = menuBox.Checked,
+                Colour32 = colourBox.Checked,
                 Widescreen = wideBox.Checked,
                 SkipPrompt = promptBox.Checked,
-                Resolution = resBox.Checked ? Tuple.Create((int)widthBox.Value, (int)heightBox.Value) : null
+                Resolution = resBox.Checked ? Tuple.Create((int)widthBox.Value, (int)heightBox.Value) : null,
+                UiScale = (int)scaleBox.SelectedItem
             }));
             revertBtn.Click += (s, e) => Run(() => Installer.Revert(gameDir));
+
+            foreach (var c in UiScale.Choices) scaleBox.Items.Add(c);
+            scaleBox.Format += (s, e) => e.Value = e.ListItem + "%";
+            scaleBox.SelectedItem = 100;
+            resBox.CheckedChanged += (s, e) => scaleBox.Enabled = resBox.Checked && gameDir != null && UiScale.Available(gameDir);
 
             SetFolder(GameLocator.Find());
         }
@@ -107,7 +125,7 @@ namespace SacrificePatcher
 
         void Refresh_()
         {
-            foreach (var l in new[] { inputState, optionsState, wideState, promptState, resState }) l.Text = "";
+            foreach (var l in new[] { inputState, optionsState, menuState, colourState, wideState, promptState, resState }) l.Text = "";
             if (gameDir == null) return;
             try
             {
@@ -115,20 +133,25 @@ namespace SacrificePatcher
                 bool other = ist == InputFixState.OtherDll;
                 inputState.Text = "(" + InputFix.Describe(ist, InputFix.InputSwitch) + ")";
                 optionsState.Text = "(" + InputFix.Describe(ist, InputFix.OptionsSwitch) + ")";
-                inputBox.Enabled = optionsBox.Enabled = !other;
-                if (other) inputBox.Checked = optionsBox.Checked = false;
+                menuState.Text = "(" + InputFix.Describe(ist, InputFix.MenuSwitch) + ")";
+                inputBox.Enabled = optionsBox.Enabled = menuBox.Enabled = !other;
+                if (other) inputBox.Checked = optionsBox.Checked = menuBox.Checked = false;
 
                 var patches = Installer.RendererPatches;
                 var bytes = File.ReadAllBytes(Path.Combine(gameDir, Installer.RendererFile));
                 bool supported = PatchEngine.IsSupportedBuild(bytes, patches);
-                foreach (var pair in new[] { Tuple.Create("widescreen-culling", wideBox, wideState), Tuple.Create("skip-driver-prompt", promptBox, promptState) })
+                foreach (var pair in new[] { Tuple.Create("widescreen-culling", wideBox, wideState), Tuple.Create("skip-driver-prompt", promptBox, promptState), Tuple.Create("32bit-colour", colourBox, colourState) })
                 {
                     var p = patches.First(x => x.id == pair.Item1);
                     pair.Item3.Text = supported ? (PatchEngine.GetState(bytes, p).IsApplied() ? "(installed)" : "(not installed)") : "(unknown " + Installer.RendererFile + ", can't patch)";
                     pair.Item2.Enabled = supported;
                     if (!supported) pair.Item2.Checked = false;
                 }
-                resState.Text = "(now " + Resolution.Format(Resolution.Current()) + ")";
+                bool scaling = UiScale.Available(gameDir);
+                int cur = scaling ? UiScale.Current(gameDir) : 100;
+                if (UiScale.Choices.Contains(cur)) scaleBox.SelectedItem = cur;
+                scaleBox.Enabled = scaling && resBox.Checked;
+                resState.Text = "(now " + Resolution.Format(Resolution.Current()) + (cur != 100 ? ", UI scale " + cur + "%" : "") + ")";
             }
             catch (Exception ex) { status.Text = ex.Message; }
         }

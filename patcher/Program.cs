@@ -23,8 +23,8 @@ namespace SacrificePatcher
 
         // Command-line mode for scripting and testing:
         //   TyrsSacrificePatch.exe --status [game folder]
-        //   TyrsSacrificePatch.exe --apply [game folder] [--no-input-fix] [--no-options-widescreen] [--no-widescreen] [--no-skip-prompt]
-        //                          [--resolution WxH | --desktop-resolution]
+        //   TyrsSacrificePatch.exe --apply [game folder] [--no-input-fix] [--no-options-widescreen] [--no-menu-resolution] [--no-widescreen] [--no-skip-prompt] [--no-32bit]
+        //                          [--resolution WxH | --desktop-resolution] [--ui-scale 100|150|200]
         //   TyrsSacrificePatch.exe --revert [game folder]
         static int Cli(string[] args)
         {
@@ -36,16 +36,18 @@ namespace SacrificePatcher
                 var flags = args.Skip(1).ToList();
                 var resIdx = flags.FindIndex(a => a.Equals("--resolution", StringComparison.OrdinalIgnoreCase));
                 string resArg = resIdx >= 0 && resIdx + 1 < flags.Count ? flags[resIdx + 1] : null;
-                var dir = flags.Where((a, i) => !a.StartsWith("--") && !(resIdx >= 0 && i == resIdx + 1)).FirstOrDefault() ?? GameLocator.Find();
+                var scaleIdx = flags.FindIndex(a => a.Equals("--ui-scale", StringComparison.OrdinalIgnoreCase));
+                string scaleArg = scaleIdx >= 0 && scaleIdx + 1 < flags.Count ? flags[scaleIdx + 1].TrimEnd('%') : null;
+                var dir = flags.Where((a, i) => !a.StartsWith("--") && !(resIdx >= 0 && i == resIdx + 1) && !(scaleIdx >= 0 && i == scaleIdx + 1)).FirstOrDefault() ?? GameLocator.Find();
                 if (!GameLocator.IsGameFolder(dir)) { stdout.WriteLine("Sacrifice not found. Pass the game folder as the second argument."); return 2; }
                 bool Has(string f) => flags.Any(a => a.Equals(f, StringComparison.OrdinalIgnoreCase));
 
                 stdout.WriteLine(Installer.Status(dir));
                 if (cmd == "--status") return 0;
                 if (cmd == "--revert") { stdout.WriteLine(Installer.Revert(dir)); return 0; }
-                if (cmd != "--apply") { stdout.WriteLine("Usage: TyrsSacrificePatch.exe --status|--apply [--no-input-fix] [--no-options-widescreen] [--no-widescreen] [--no-skip-prompt] [--resolution WxH|--desktop-resolution]|--revert [game folder]"); return 1; }
+                if (cmd != "--apply") { stdout.WriteLine("Usage: TyrsSacrificePatch.exe --status|--apply [--no-input-fix] [--no-options-widescreen] [--no-menu-resolution] [--no-widescreen] [--no-skip-prompt] [--no-32bit] [--resolution WxH|--desktop-resolution] [--ui-scale 100|150|200]|--revert [game folder]"); return 1; }
 
-                var sel = new Selection { InputFix = !Has("--no-input-fix"), OptionsWidescreen = !Has("--no-options-widescreen"), Widescreen = !Has("--no-widescreen"), SkipPrompt = !Has("--no-skip-prompt") };
+                var sel = new Selection { InputFix = !Has("--no-input-fix"), OptionsWidescreen = !Has("--no-options-widescreen"), MenuResolution = !Has("--no-menu-resolution"), Colour32 = !Has("--no-32bit"), Widescreen = !Has("--no-widescreen"), SkipPrompt = !Has("--no-skip-prompt") };
                 if (resArg != null)
                 {
                     sel.Resolution = Resolution.Parse(resArg);
@@ -55,6 +57,13 @@ namespace SacrificePatcher
                 {
                     var b = Screen.PrimaryScreen.Bounds;
                     sel.Resolution = Tuple.Create(b.Width, b.Height);
+                }
+                if (scaleArg != null)
+                {
+                    int sc;
+                    if (!int.TryParse(scaleArg, out sc)) { stdout.WriteLine("UI scale must be 100, 150 or 200."); return 1; }
+                    if (sel.Resolution == null) { stdout.WriteLine("--ui-scale needs --resolution or --desktop-resolution."); return 1; }
+                    sel.UiScale = sc;
                 }
                 stdout.WriteLine(Installer.Apply(dir, sel));
                 return 0;

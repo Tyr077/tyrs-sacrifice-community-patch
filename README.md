@@ -1,6 +1,6 @@
 # Tyr's Sacrifice Community Patch
 
-Fixes for Sacrifice (Shiny Entertainment, 2000) on modern PCs, delivered as a
+Fixes for Sacrifice (2000) on modern PCs, delivered as a
 small patcher that edits your own copy of the game.
 
 This project does not contain or distribute the game. The patcher only changes

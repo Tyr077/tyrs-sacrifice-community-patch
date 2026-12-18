@@ -6,4 +6,4 @@ call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliar
 if not exist bin mkdir bin
 if not exist obj mkdir obj
 rc /nologo /fo obj\dinput.res dinput.rc || exit /b 1
-cl /nologo /O2 /W3 /LD /MT /Brepro /Foobj\ dinput.c obj\dinput.res /Fe:bin\dinput.dll /link /DEF:dinput.def /BREPRO /IMPLIB:obj\dinput.lib user32.lib dxguid.lib || exit /b 1
+cl /nologo /O2 /W3 /LD /MT /Brepro /Foobj\ dinput.c obj\dinput.res /Fe:bin\dinput.dll /link /DEF:dinput.def /BREPRO /IMPLIB:obj\dinput.lib user32.lib advapi32.lib dxguid.lib || exit /b 1

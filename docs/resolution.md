@@ -3,7 +3,8 @@
 ## What you'll notice
 
 The game runs at the resolution you pick in the patcher, your desktop size by
-default. The game's own options only offer a short list.
+default. With "Widescreen resolutions in the game's options" installed you can
+also pick it in the game.
 
 ## What changes
 
@@ -15,8 +16,7 @@ first changed it.
 
 ## Good to know
 
-- Changing the resolution in the game's options replaces the one set here. Run
-  the patcher again to set it back.
+- Changing the resolution in the game's options replaces the one set here.
 - Menus stay 4:3, with black bars at the sides.
 - The in-game HUD keeps its size, so it looks small at high resolutions.
 

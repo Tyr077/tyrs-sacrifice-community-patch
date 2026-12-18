@@ -33,14 +33,18 @@ ever runs "Verify integrity of game files", run the patcher again and click
 ## Fixes
 
 - **Startup crash fix.** On some PCs the game crashed a few seconds after
-  starting, depending on the input devices attached. Installs a `dinput.dll`
-  in the game folder. [Details](docs/startup-crash.md)
+  starting, depending on the input devices attached. Uses a `dinput.dll` in
+  the game folder. [Details](docs/startup-crash.md)
 - **Widescreen culling fix.** At widescreen resolutions, units, effects and
   scenery disappeared while still on screen. They now stay visible.
   [Details](docs/widescreen-culling.md)
-- **Resolution.** Sets the game to any resolution, your desktop size by
-  default. The game's own options only offer a short list.
-  [Details](docs/resolution.md)
+- **Widescreen resolutions in the game's options.** The options list
+  widescreen sizes too, including your monitor's own.
+  [Details](docs/options-resolutions.md)
+- **Skip the driver prompt.** The game starts without asking for a Direct3D
+  driver each time. [Details](docs/skip-driver-prompt.md)
+- **Resolution.** Sets the game's resolution from the patcher, your desktop
+  size by default. [Details](docs/resolution.md)
 
 ## Build from source
 

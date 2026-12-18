@@ -8,7 +8,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>TyrsSacrificePatch</AssemblyName>
     <RootNamespace>SacrificePatcher</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>Tyr's Sacrifice Community Patch</Product>
     <AssemblyTitle>Tyr's Sacrifice Community Patch</AssemblyTitle>
     <Description>Applies community fixes to a locally installed copy of Sacrifice.</Description>

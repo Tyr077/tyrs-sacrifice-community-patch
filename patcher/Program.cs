@@ -23,7 +23,8 @@ namespace SacrificePatcher
 
         // Command-line mode for scripting and testing:
         //   TyrsSacrificePatch.exe --status [game folder]
-        //   TyrsSacrificePatch.exe --apply [game folder] [--no-input-fix] [--no-widescreen] [--resolution WxH | --desktop-resolution]
+        //   TyrsSacrificePatch.exe --apply [game folder] [--no-input-fix] [--no-options-widescreen] [--no-widescreen] [--no-skip-prompt]
+        //                          [--resolution WxH | --desktop-resolution]
         //   TyrsSacrificePatch.exe --revert [game folder]
         static int Cli(string[] args)
         {
@@ -42,9 +43,9 @@ namespace SacrificePatcher
                 stdout.WriteLine(Installer.Status(dir));
                 if (cmd == "--status") return 0;
                 if (cmd == "--revert") { stdout.WriteLine(Installer.Revert(dir)); return 0; }
-                if (cmd != "--apply") { stdout.WriteLine("Usage: TyrsSacrificePatch.exe --status|--apply [--no-input-fix] [--no-widescreen] [--resolution WxH|--desktop-resolution]|--revert [game folder]"); return 1; }
+                if (cmd != "--apply") { stdout.WriteLine("Usage: TyrsSacrificePatch.exe --status|--apply [--no-input-fix] [--no-options-widescreen] [--no-widescreen] [--no-skip-prompt] [--resolution WxH|--desktop-resolution]|--revert [game folder]"); return 1; }
 
-                var sel = new Selection { InputFix = !Has("--no-input-fix"), Widescreen = !Has("--no-widescreen") };
+                var sel = new Selection { InputFix = !Has("--no-input-fix"), OptionsWidescreen = !Has("--no-options-widescreen"), Widescreen = !Has("--no-widescreen"), SkipPrompt = !Has("--no-skip-prompt") };
                 if (resArg != null)
                 {
                     sel.Resolution = Resolution.Parse(resArg);

@@ -1,0 +1,19 @@
+{
+  "id": "skip-driver-prompt",
+  "name": "Skip the driver prompt",
+  "version": "1.0.0",
+  "description": "The game starts without asking for a Direct3D driver and device each time, using the choice it already has.",
+  "file": "3d_d3d.dll",
+  "game_build": "Sacrifice build 0678 (Steam)",
+  "sha256_original": "223e7d79126c7ec6d7dc11ecad7c3357aefbd151b8e7a34b898e37a848b5dc7e",
+  "sha256_patched": "8945159c2d549c7879884067071b73dd7ec2405fc489ed861029156e66219526",
+  "edits": [
+    {
+      "va": "0x180098F6",
+      "offset": 39158,
+      "expect": "83f801895424107f4b",
+      "replace": "8954241085d2753f90",
+      "note": "use the chosen device without the dialog"
+    }
+  ]
+}

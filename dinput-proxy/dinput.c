@@ -4,7 +4,10 @@
    starting, while DirectInput 7 lists the input devices (seen with a SteelSeries
    Apex 5 keyboard attached). This DLL sits in the game folder and passes every
    call on to Windows' own dinput.dll, except the device list: that comes from
-   DirectInput 8 instead, limited to mice, keyboards and game controllers. */
+   DirectInput 8 instead, limited to mice, keyboards and game controllers.
+
+   It also lets the game's options list widescreen resolutions (see patchOptionsModes).
+   Each part can be switched off by the patcher. */
 #define DIRECTINPUT_VERSION 0x0800
 #define CINTERFACE
 #include <windows.h>
@@ -114,10 +117,40 @@ static void patchSlot(void *obj, BOOL wide) {
         VirtualProtect(&vt[4], sizeof(void*), old, &old);
     }
 }
+/* Switches set by the patcher under HKCU\Software\Tyr\Sacrifice Community Patch; a missing value means on. */
+static BOOL setting(const char *name) {
+    DWORD v = 1, size = sizeof v;
+    if (RegGetValueA(HKEY_CURRENT_USER, "Software\\Tyr\\Sacrifice Community Patch", name, RRF_RT_REG_DWORD, NULL, &v, &size) != ERROR_SUCCESS)
+        return TRUE;
+    return v != 0;
+}
+
+/* Widescreen resolutions in the game's options: the list skips modes wider than 1.4:1. Sacrifice.exe is
+   decrypted in memory by the time it calls DirectInputCreate, so the check is removed there, and only if
+   every byte around it is exactly as expected. */
+static void patchOptionsModes(void) {
+    static const BYTE expect[] = { 0xDC,0x15,0xF8,0xF7,0x4B,0x00, 0xDF,0xE0, 0xF6,0xC4,0x01, 0x74,0x5F,
+                                   0xDC,0x1D,0xF0,0xF7,0x4B,0x00, 0xDF,0xE0, 0xF6,0xC4,0x41, 0x75,0x54 };
+    BYTE *site = (BYTE*)0x0040D7E3;
+    MEMORY_BASIC_INFORMATION mbi; char exe[MAX_PATH]; DWORD old; size_t n;
+    if ((ULONG_PTR)GetModuleHandleA(NULL) != 0x00400000) return;
+    n = GetModuleFileNameA(NULL, exe, MAX_PATH);
+    if (n < 13 || lstrcmpiA(exe + n - 13, "Sacrifice.exe") != 0) return;
+    if (!VirtualQuery(site, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) return;
+    if (memcmp(site, expect, sizeof expect) != 0) return;
+    if (VirtualProtect(site + 11, 2, PAGE_EXECUTE_READWRITE, &old)) {
+        site[11] = 0x90; site[12] = 0x90;
+        VirtualProtect(site + 11, 2, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), site + 11, 2);
+    }
+}
+
 static void patchAll(HINSTANCE inst) {
     static const GUID *ids[6] = { &IID_DI_A, &IID_DI2_A, &IID_DI7_A, &IID_DI_W, &IID_DI2_W, &IID_DI7_W };
     int i; void *o;
     if (InterlockedExchange(&g_patched, 1)) return;
+    if (setting("OptionsWidescreen")) patchOptionsModes();
+    if (!setting("InputFix")) return;
     for (i = 0; i < 6; i++) {
         o = NULL;
         if (g_createEx && SUCCEEDED(g_createEx(inst, 0x0700, ids[i], &o, NULL)) && o) {

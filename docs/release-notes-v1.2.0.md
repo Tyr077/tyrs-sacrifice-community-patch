@@ -34,7 +34,7 @@ If Steam verifies game files, run the patcher again. **Revert to original** undo
 
 ## Checksums (SHA-256)
 
-- `TyrsSacrificePatch.exe`: `PATCHER_SHA256`
-- `dinput.dll` installed by the patcher: `DINPUT_SHA256`
+- `TyrsSacrificePatch.exe`: `02c38dadd19317b2fc0ccdbef47c4a32b7fa65b6c37230612b2351531c112376`
+- `dinput.dll` installed by the patcher: `fa49a966e6e015ed23fd5d15bd8b09ecee762a0dde4b5fef20bda33e07554c73`
 - Original `3d_d3d.dll` this patch targets: `223e7d79126c7ec6d7dc11ecad7c3357aefbd151b8e7a34b898e37a848b5dc7e`
 - `3d_d3d.dll` with all three renderer fixes (the default): `660407d76ca0da50b9e6e19da8caff908d68602c654642666fb44d3d3cc3dd86`

@@ -1,0 +1,10 @@
+*.exe
+*.dll
+*.orig
+*.tmp
+
+# build output (the release exe is attached to GitHub Releases)
+patcher/bin/
+patcher/obj/
+dinput-proxy/bin/
+dinput-proxy/obj/

@@ -1,0 +1,33 @@
+{
+  "id": "widescreen-culling",
+  "name": "Widescreen culling",
+  "version": "1.0.0",
+  "description": "Units, effects and scenery no longer disappear while still on screen at widescreen resolutions.",
+  "file": "3d_d3d.dll",
+  "game_build": "Sacrifice build 0678 (Steam)",
+  "sha256_original": "223e7d79126c7ec6d7dc11ecad7c3357aefbd151b8e7a34b898e37a848b5dc7e",
+  "sha256_patched": "fe39a954c4c83940f63c78ecacc26d2f197a49e117ef0ab9d795ae9b8f00846b",
+  "edits": [
+    {
+      "va": "header+0x1F8",
+      "offset": 504,
+      "expect": "f252",
+      "replace": "4053",
+      "note": "code section size: include the new code"
+    },
+    {
+      "va": "0x1800689C",
+      "offset": 26780,
+      "expect": "d9401cd9fed9401cd9ff",
+      "replace": "e95ffa00009090909090",
+      "note": "top/bottom culling planes: jump to the new code"
+    },
+    {
+      "va": "0x18016300",
+      "offset": 90880,
+      "expect": "0000000000000000000000000000000000000000000000000000000000",
+      "replace": "d9401cd9ebdec96800003443d8342458d9c0d9fed9c9d9ffe98905ffff",
+      "note": "new code: convert the vertical view angle to radians before sin/cos"
+    }
+  ]
+}
